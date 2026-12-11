@@ -1,0 +1,4 @@
+PySide6>=6.5
+
+# 本移植版的 HID 访问全部走 macOS 原生 IOKit（ctypes 直接调框架），
+# 不需要 hidapi / pyobjc / pyusb 之类的第三方包。
