@@ -25,3 +25,7 @@ tools/repro*.json
 .vscode/
 .idea/
 .DS_Store
+
+# ---- macOS AppleDouble / 本地发布产物 ----
+._*
+release/
