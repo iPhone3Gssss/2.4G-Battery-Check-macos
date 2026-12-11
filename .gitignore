@@ -29,3 +29,7 @@ tools/repro*.json
 # ---- macOS AppleDouble / 本地发布产物 ----
 ._*
 release/
+
+# ---- 随仓库分发的发布包 ----
+!releases/
+!releases/*.zip
