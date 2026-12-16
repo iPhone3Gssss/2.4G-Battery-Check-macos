@@ -76,3 +76,4 @@ jobs:
       - name: Show result
         run: |
           gh release view "$VERSION" --repo "$REPO" --json tagName,name,assets,url
+
