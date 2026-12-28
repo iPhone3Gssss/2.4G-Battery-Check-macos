@@ -3,7 +3,7 @@ import Foundation
 /// 全应用共享的常量与路径。版本号只在这里出现一次：
 /// 界面右下角读它，`scripts/build_app.sh` 生成 Info.plist 时也读它。
 public enum AppInfo {
-    public static let version = "1.0.18"
+    public static let version = "1.0.19"
     public static let title = "外设电量监控"
     public static let bundleID = "com.vgn.2gbatterychk"
 

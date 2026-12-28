@@ -1,6 +1,7 @@
 #!/bin/bash
 # 构建 2.4G Battery Check.app（Swift / AppKit + IOKit 原生版）。
 # 用法：scripts/build_app.sh [debug|release]
+# 可选环境变量 ARCHS：指定构建架构，如 ARCHS="arm64 x86_64" 生成通用二进制；不设置则只构建本机架构。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,8 +14,22 @@ if [ -z "$VERSION" ]; then
   exit 1
 fi
 
-swift build -c "$CONFIG"
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+BUILD_ARGS=()
+if [ -n "${ARCHS:-}" ]; then
+  for arch in $ARCHS; do
+    BUILD_ARGS+=("--arch" "$arch")
+  done
+fi
+# bash 3.2 在 set -u 下展开空数组会报错，因此按参数数量分开调用。
+build() {
+  if [ "${#BUILD_ARGS[@]}" -gt 0 ]; then
+    swift build -c "$CONFIG" "${BUILD_ARGS[@]}" "$@"
+  else
+    swift build -c "$CONFIG" "$@"
+  fi
+}
+build
+BIN_DIR="$(build --show-bin-path)"
 APP_DIR="dist/${APP_NAME}.app"
 
 rm -rf "$APP_DIR"
@@ -54,6 +69,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>用于读取已连接蓝牙键盘、鼠标等外设的电池电量。</string>
   <key>NSHumanReadableCopyright</key><string>macOS port of 2.4G Battery Check</string>
   ${ICON_KEY}
 </dict>

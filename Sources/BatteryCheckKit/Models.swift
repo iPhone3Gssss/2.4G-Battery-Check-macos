@@ -6,7 +6,7 @@ public enum DeviceStatus: String {
     case sleeping           // 设备休眠/链路断开（写不进去）
     case unsupported        // 未识别协议
     case error              // 读取失败
-    case noApi = "no_api"   // 接收器固件未开放电量接口
+    case noApi = "no_api"   // 设备/固件未开放电量接口（含蓝牙未提供电池服务）
     case noAccess = "no_access" // 系统没给「输入监控」授权，HID 设备打不开
 }
 
@@ -16,7 +16,7 @@ public struct BatteryReading {
     public var charging: Bool
     public var status: DeviceStatus
     public var proto: String
-    public var connection: String   // "2.4G" / "USB"
+    public var connection: String   // "2.4G" / "USB" / "蓝牙"
     public var detail: String       // 附加信息（电压、耗时等，只进日志与诊断）
 
     public var ok: Bool { status == .ok && percent != nil }
@@ -56,6 +56,17 @@ public final class DeviceInfo {
     /// 精确匹配，找不到就返回空，设备级不提供「随便挑一个」的兜底。
     public var vendorCollections: [HidInterfaceInfo] {
         interfaces.filter(\.isVendorCollection)
+    }
+
+    /// 是否为蓝牙 HID 设备（任一接口的 Transport 以 Bluetooth 开头）。
+    public var isBluetooth: Bool {
+        interfaces.contains(where: \.isBluetooth)
+    }
+
+    /// 蓝牙外设唯一标识：与 CoreBluetooth 的 `CBPeripheral.identifier` 相同；
+    /// 个别设备没有这个属性时返回 nil，读取端会退回按产品名匹配。
+    public var bluetoothID: String? {
+        interfaces.first(where: { $0.isBluetooth && !$0.physicalDeviceID.isEmpty })?.physicalDeviceID
     }
 }
 

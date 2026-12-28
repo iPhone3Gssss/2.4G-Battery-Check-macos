@@ -783,6 +783,37 @@ final class RealtekPushProtocol: BatteryProtocol {
     }
 }
 
+// ================================================================ 蓝牙 GATT 电池
+/// 蓝牙（BLE）HID 设备的电量：走 CoreBluetooth GATT Battery Service（0x180F/0x2A19）。
+final class BluetoothBatteryProtocol: BatteryProtocol {
+    let name = "蓝牙 GATT 电池服务"
+    let passive = true // 只读 GATT 特征，不写设备
+    static let timeout: TimeInterval = 4.0
+
+    func matches(_ device: DeviceInfo) -> Bool {
+        device.isBluetooth
+    }
+
+    func query(_ device: DeviceInfo) -> BatteryReading {
+        let result = BluetoothBatteryReader.shared.read(
+            identifier: device.bluetoothID ?? "", name: device.dongleName, timeout: Self.timeout)
+        switch result {
+        case .success(let percent):
+            return BatteryReading(percent: percent, charging: false, status: .ok, proto: name,
+                                  connection: "蓝牙", detail: "GATT 0x2A19")
+        case .noService:
+            return BatteryReading(status: .noApi, proto: name, connection: "蓝牙",
+                                  detail: "未找到已连接的电池服务（0x180F）")
+        case .unavailable(let reason):
+            return BatteryReading(status: .unsupported, proto: name, connection: "蓝牙",
+                                  detail: reason)
+        case .failed(let reason):
+            return BatteryReading(status: .sleeping, proto: name, connection: "蓝牙",
+                                  detail: reason)
+        }
+    }
+}
+
 // ================================================================ 通用 HID 电池
 final class GenericBatteryProtocol: BatteryProtocol {
     let name = "标准 HID 电池"
@@ -803,17 +834,20 @@ final class GenericBatteryProtocol: BatteryProtocol {
         return BatteryReading(status: .sleeping, proto: name, detail: "无电池数据")
     }
 
-    /// 带厂商集合的是接收器（2.4G），纯标准 HID 的当有线。
+    /// 带厂商集合的是接收器（2.4G），纯标准 HID 的当有线；蓝牙设备单独标注。
     private static func connection(_ device: DeviceInfo) -> String {
-        device.vendorCollections.isEmpty ? "USB" : "2.4G"
+        if device.isBluetooth { return "蓝牙" }
+        return device.vendorCollections.isEmpty ? "USB" : "2.4G"
     }
 }
 
 // ---------------------------------------------------------------- 注册表
 // 顺序就是尝试顺序：先把帧格式特征最强的厂商协议试一遍，标准 HID 电池放最后 ——
 // 它是唯一与厂商无关的读法，但对不合规固件最容易给出误导性的值，所以只当兜底。
+// 蓝牙 GATT 只匹配蓝牙设备，放在首位让蓝牙设备优先走系统 GATT 电池服务。
 // 陌生品牌会被扫描器按 passive 重排成「只读协议优先」。
 let HID_PROTOCOLS: [BatteryProtocol] = [
+    BluetoothBatteryProtocol(),
     BeiyingProtocol(),
     EvisionProtocol(),
     RyFeatureProtocol(),

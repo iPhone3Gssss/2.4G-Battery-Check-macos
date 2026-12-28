@@ -82,6 +82,8 @@ public final class AppController: NSObject {
             RunLoop.main.add(timer, forMode: .common)
             accessTimer = timer
         }
+        // 蓝牙中心设备异步就绪（或用户刚点允许）后立刻补扫一轮，蓝牙电量无需等下一个周期
+        BluetoothBatteryReader.shared.onReady = { [weak self] in self?.scanner.refreshNow() }
         scanner.start()
         if silent {
             logInfo("静默启动：主窗口保持隐藏，仅菜单栏驻留图标")
@@ -196,7 +198,7 @@ public final class AppController: NSObject {
             } else if r.status == .noAccess {
                 lines.append("\(name)：需要「输入监控」授权")
             } else if r.status == .noApi {
-                lines.append("\(name)：固件未上报电量")
+                lines.append("\(name)：设备未上报电量")
             } else {
                 lines.append("\(name)：无电量数据")
             }

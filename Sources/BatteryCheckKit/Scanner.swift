@@ -251,8 +251,9 @@ class BatteryScanner {
             firstReading = reading
         }
         if var reading = firstReading {
-            // 兜底归因：只要系统没给「输入监控」授权，一律说清真正的原因
-            if !reading.ok && inputAccess() != .granted {
+            // 兜底归因：只要系统没给「输入监控」授权，一律说清真正的原因。
+            // 蓝牙电量走 CoreBluetooth，不依赖 HID 打开权限，不能套用这条归因。
+            if !reading.ok && !device.isBluetooth && inputAccess() != .granted {
                 reading = BatteryReading(status: .noAccess, proto: reading.proto,
                                          connection: reading.connection,
                                          detail: "需要「输入监控」授权")

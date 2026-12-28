@@ -375,3 +375,71 @@ final class PercentStabilizerTests: XCTestCase {
         XCTAssertEqual(low.feed(-20, at: 0), 0)
     }
 }
+
+final class BluetoothBatteryTests: XCTestCase {
+    private func bluetoothDevice(transport: String = "Bluetooth Low Energy",
+                                 physicalID: String = "2E329F69-83B1-1E8A-DEF0-EEBC521FF1D8") -> DeviceInfo {
+        let dev = DeviceInfo(key: "000E:3412", vid: 0x000E, pid: 0x3412,
+                             dongleName: "BT5.0 KB", kind: "keyboard")
+        dev.interfaces.append(HidInterfaceInfo(path: "/dev/bt", usagePage: 0x01, usage: 0x06,
+                                               transport: transport, physicalDeviceID: physicalID))
+        return dev
+    }
+
+    func testBluetoothDeviceDetection() {
+        let dev = bluetoothDevice()
+        XCTAssertTrue(dev.isBluetooth)
+        XCTAssertEqual(dev.bluetoothID, "2E329F69-83B1-1E8A-DEF0-EEBC521FF1D8")
+        XCTAssertTrue(BluetoothBatteryProtocol().matches(dev))
+
+        let usb = DeviceInfo(key: "3554:FB3E", vid: 0x3554, pid: 0xFB3E, kind: "mouse")
+        usb.interfaces.append(HidInterfaceInfo(path: "/dev/usb", usagePage: 0x01, usage: 0x02,
+                                               transport: "USB"))
+        XCTAssertFalse(usb.isBluetooth)
+        XCTAssertNil(usb.bluetoothID)
+        XCTAssertFalse(BluetoothBatteryProtocol().matches(usb))
+
+        let classic = bluetoothDevice(transport: "Bluetooth", physicalID: "")
+        XCTAssertTrue(classic.isBluetooth)
+        XCTAssertNil(classic.bluetoothID)
+    }
+
+    func testPeripheralMatching() {
+        XCTAssertTrue(BluetoothBatteryReader.matches(
+            candidateID: "2e329f69-83b1-1e8a-def0-eebc521ff1d8", candidateName: "BT5.0 KB",
+            identifier: "2E329F69-83B1-1E8A-DEF0-EEBC521FF1D8", name: "BT5.0 KB"))
+        // 有 UUID 时只认 UUID，不按同名兜底，避免两台同名设备串台
+        XCTAssertFalse(BluetoothBatteryReader.matches(
+            candidateID: "AAAAAAAA-0000-0000-0000-000000000000", candidateName: "BT5.0 KB",
+            identifier: "2E329F69-83B1-1E8A-DEF0-EEBC521FF1D8", name: "BT5.0 KB"))
+        // 没有 UUID 才退回按名字匹配
+        XCTAssertTrue(BluetoothBatteryReader.matches(
+            candidateID: "whatever", candidateName: "BT5.0 KB", identifier: "", name: "BT5.0 KB"))
+        XCTAssertFalse(BluetoothBatteryReader.matches(
+            candidateID: "whatever", candidateName: "Other", identifier: "", name: "BT5.0 KB"))
+    }
+
+    func testBatteryLevelParsing() {
+        XCTAssertEqual(BluetoothBatteryReader.parseLevel(Data([0x3C])), 60)
+        XCTAssertEqual(BluetoothBatteryReader.parseLevel(Data([0x00])), 0)
+        XCTAssertEqual(BluetoothBatteryReader.parseLevel(Data([0x64])), 100)
+        XCTAssertNil(BluetoothBatteryReader.parseLevel(Data([0x65])))
+        XCTAssertNil(BluetoothBatteryReader.parseLevel(Data()))
+        XCTAssertNil(BluetoothBatteryReader.parseLevel(nil))
+    }
+
+    func testCacheKeyFallsBackToNameWithoutIdentifier() {
+        XCTAssertEqual(BluetoothBatteryReader.cacheKey(identifier: "abc", name: "BT5.0 KB"), "ABC")
+        XCTAssertEqual(BluetoothBatteryReader.cacheKey(identifier: "", name: "BT5.0 KB"), "name:BT5.0 KB")
+    }
+
+    func testReaderRefusesWithoutUsageDescription() {
+        // xctest 进程没有 NSBluetoothAlwaysUsageDescription：不能创建 CBCentralManager（会触发
+        // TCC 崩溃），应直接返回 unavailable。
+        guard !BluetoothBatteryReader.canUseBluetooth else { return }
+        let result = BluetoothBatteryReader.shared.read(identifier: "X", name: "N", timeout: 0.2)
+        guard case .unavailable = result else {
+            return XCTFail("缺少用途说明时应返回 unavailable，实际 \(result)")
+        }
+    }
+}

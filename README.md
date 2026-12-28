@@ -1,7 +1,7 @@
 # 2.4G Battery Check（Swift / AppKit + IOKit 原生重写版）
 
-macOS 菜单栏小工具：读取 2.4G 无线键鼠接收器（及部分蓝牙/USB 设备）的电量并在菜单栏、下拉面板与主窗口中展示。
-当前版本是原 2.4G Battery Check（Python + PySide6 + ctypes）的**原生 Swift 重写版**：界面全部用 AppKit 手写绘制，HID 访问直接用 IOKit，玻璃质感使用 macOS 26 的 `NSGlassEffectView`（Liquid Glass）。协议解析、设备筛选、电量换算、提示文案与交互逻辑均与原 Python 版本保持一致。
+macOS 菜单栏小工具：读取 2.4G 无线键鼠接收器（及蓝牙 / USB 设备）的电量并在菜单栏、下拉面板与主窗口中展示。
+当前版本是原 2.4G Battery Check（Python + PySide6 + ctypes）的**原生 Swift 重写版**：界面全部用 AppKit 手写绘制，HID 访问直接用 IOKit，玻璃质感使用 macOS 26 的 `NSGlassEffectView`（Liquid Glass）；蓝牙外设电量通过公开的 CoreBluetooth GATT Battery Service（0x180F / 0x2A19）读取。协议解析、设备筛选、电量换算、提示文案与交互逻辑均与原 Python 版本保持一致。
 
 ## 系统要求
 
@@ -16,20 +16,23 @@ macOS 菜单栏小工具：读取 2.4G 无线键鼠接收器（及部分蓝牙/U
 swift build
 swift run BatteryCheck --demo           # 演示模式：两台模拟设备，不访问真实硬件
 
-# 单元测试（32 项）
+# 单元测试（37 项）
 swift test
 
 # 打包成 .app（生成图标、Info.plist 与 ad-hoc 签名）
 ./scripts/build_app.sh release          # 产物：dist/2.4G Battery Check.app
+ARCHS="arm64 x86_64" ./scripts/build_app.sh release   # 通用二进制（arm64 + x86_64）
 ./scripts/build_app.sh debug
 ```
 
 > 建议以 `dist/2.4G Battery Check.app` 运行：HID 访问需要的「输入监控」授权与代码签名绑定，ad-hoc 签名在每次重新构建后都会变化，因此重建后需要在系统设置里重新勾选一次。
+>
+> 蓝牙电量走 CoreBluetooth：Info.plist 已包含 `NSBluetoothAlwaysUsageDescription`，首次运行时系统会弹出「想要使用蓝牙」授权框，点「允许」后自动补扫一轮即可显示，不需要「输入监控」授权。该能力要求进程经 LaunchServices / launchd 以 `.app` 身份启动（Finder 双击、`open`、开机自启均满足）；从终端直接执行包内可执行文件时父进程是 shell/宿主应用，TCC 会把隐私责任归给父进程导致进程被中止，因此程序会主动跳过蓝牙读取并给出提示（`--diag` 同理，需要诊断蓝牙设备请用 `open "dist/2.4G Battery Check.app" --args --diag` 后查看 `~/Library/Logs/2.4GBatteryCheck/diagnostics.txt`）。
 
 ## 预编译版本
 
-- 仓库内已包含编译好的 `dist/2.4G Battery Check.app`（v1.0.18，x86_64，ad-hoc 签名）。
-- GitHub Releases 附件提供同一构建的压缩包 `2.4G-Battery-Check-v1.0.18-macOS-x86_64.zip` 以及源码包 `2.4G-Battery-Check-v1.0.18-source.zip`，下载解压后把 `.app` 拖进「应用程序」即可。首次运行若被 Gatekeeper 拦截，请右键打开或在「系统设置 › 隐私与安全性」里允许。
+- GitHub Releases 提供最新构建的压缩包 `2.4G-Battery-Check-v1.0.19-macOS-universal.zip`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+）以及源码包 `2.4G-Battery-Check-v1.0.19-source.zip`，下载解压后把 `.app` 拖进「应用程序」即可。首次运行若被 Gatekeeper 拦截，请右键打开或在「系统设置 › 隐私与安全性」里允许。
+- 仓库只保留最新版源码，不存放编译产物；`.github/workflows/publish.yml` 会在 macOS runner 上执行 `swift test`、构建通用二进制 `.app`、打包源码，并重建 Release（清除旧版本，只保留最新一个版本及两个附件）。在 Actions 页面手动运行 “Publish release” 可重新发布。
 
 ## 启动参数
 
@@ -49,24 +52,26 @@ swift test
 - **电量稳定显示**：由电压换算电量的设备（如 VGN 鼠标约 4mV 对应 1%）读数会随负载抖动，扫描器对百分比做按时间衰减的指数平滑并要求新值持续一段时间（差 2% 以上保持 15 秒、1% 缓慢漂移保持 60 秒）才更新显示，连点菜单栏图标或短暂移动鼠标不会让数字来回跳。
 - **设置面板**：刷新间隔（15 秒 / 30 秒 / 1 分钟 / 5 分钟）、立即刷新、低电量提醒开关与阈值（10% / 20% / 30%）、开机自启、主题（白天 / 夜间 / 跟随系统）、退出程序。
 - **低电量通知**：屏幕右上角堆叠式通知卡片，5.2 秒自动消失；图标为圆角徽标 + 同色电池符号，按提醒紧急程度着色（低于阈值告急红 / 低电量提醒偏低橙 / 信息提示蓝，通知不使用绿色），标题、正文与辅助文字分层配色，最多两行正文超出自动截断。静默启动首轮不弹；同一次低电量只提醒一次；打开面板或主窗口前自动收掉。
-- **输入监控授权**：启动时检查 `IOHIDCheckAccess`，未授权时申请一次并每 2 秒轮询；拿到授权后自动补扫一轮并重启一次让权限生效；界面和通知里提供「去授权」入口，直接打开系统设置对应面板。
+- **蓝牙设备电量**：蓝牙 HID 设备（BLE / 经典蓝牙）在界面中以「蓝牙」标注，电量通过 CoreBluetooth 的 GATT Battery Service（0x180F）读取 Battery Level 特征（0x2A19）。只查询系统当前已连接且声明了电池服务的蓝牙外设，按 `PhysicalDeviceUniqueID`（即 `CBPeripheral.identifier`）精确匹配；读完立即取消本进程的 GATT 连接，不影响系统原有的蓝牙连接。读数缓存 12 秒，避免扫描器的快速重试反复建立连接；设备未提供电池服务时显示「设备未上报电量」，蓝牙关闭 / 未授权时显示「不支持」并在诊断报告里说明原因。
+- **输入监控授权**：启动时检查 `IOHIDCheckAccess`，未授权时申请一次并每 2 秒轮询；拿到授权后自动补扫一轮并重启一次让权限生效；界面和通知里提供「去授权」入口，直接打开系统设置对应面板。蓝牙电量读取不依赖该授权。
 - **开机自启**：写入 `~/Library/LaunchAgents/com.vgn.2gbatterychk.plist`（参数为当前可执行文件 + `--tray`）；程序挪动位置后 `Autostart.syncPath()` 会自动改写并重新装载。
 - **主题**：白天 / 夜间 / 跟随系统；跟随系统时每 5 秒检查一次系统深浅色并热切换（窗口、卡片、面板、通知、菜单栏图标一起变）。
-- **诊断报告**：`--diag` 输出候选设备、各接口报告长度、协议匹配结果与失败原因，格式与上游一致，方便反馈问题。
+- **诊断报告**：`--diag` 输出候选设备、各接口报告长度、协议匹配结果与失败原因（蓝牙设备额外输出蓝牙设备标识），格式与上游一致，方便反馈问题。
 
 ## 支持的协议
 
 `Protocols.swift` 中按以下顺序尝试（厂商特征最强的在前，标准 HID 电池兜底）：
 
-1. 贝盈 Beiying
-2. 逸动 Evision
-3. 瑞昱 RyFeature（feature 报表）
-4. Nordic 52
-5. Nordic 54
-6. Keychron
-7. Logitech HID++ 1.0（寄存器读取电量与设备名）
-8. Realtek 推送
-9. 通用 HID Battery（`BATTERY_USAGES` 标准电量页）
+1. 蓝牙 GATT 电池服务（CoreBluetooth 0x180F / 0x2A19，仅匹配 Transport 为蓝牙的设备）
+2. 贝盈 Beiying
+3. 逸动 Evision
+4. 瑞昱 RyFeature（feature 报表）
+5. Nordic 52
+6. Nordic 54
+7. Keychron
+8. Logitech HID++ 1.0（寄存器读取电量与设备名）
+9. Realtek 推送
+10. 通用 HID Battery（`BATTERY_USAGES` 标准电量页）
 
 设备筛选、休眠退避（唤醒突发窗口 / 休眠拉长间隔 / 无数据降级）与多接口合并去重逻辑与上游 `scanner.py`、`protocols.py` 一一对应。
 
@@ -86,9 +91,10 @@ swift test
 
 ```
 2.4G-Battery-Check/
+├── .github/workflows/publish.yml      # CI：测试、构建通用 .app 并重建 Release
 ├── Package.swift
 ├── Resources/app.png                  # 应用图标源图
-├── scripts/build_app.sh               # 打包 .app（读 AppInfo.version 生成 Info.plist）
+├── scripts/build_app.sh               # 打包 .app（读 AppInfo.version 生成 Info.plist，可用 ARCHS 指定架构）
 ├── Sources/
 │   ├── BatteryCheck/main.swift        # 入口：参数解析、单实例、NSApplication 装配
 │   └── BatteryCheckKit/
@@ -102,7 +108,8 @@ swift test
 │       ├── Models.swift               # 设备、读数、协议抽象
 │       ├── HIDReportDescriptor.swift  # HID 报告描述符解析（接口分类用）
 │       ├── HIDCore.swift              # IOKit 枚举、打开、feature/interrupt 收发
-│       ├── Protocols.swift            # 各厂商电量协议
+│       ├── Protocols.swift            # 各厂商电量协议（含蓝牙 GATT 协议）
+│       ├── BluetoothBattery.swift     # CoreBluetooth 蓝牙电量读取（0x180F/0x2A19）
 │       ├── Scanner.swift              # 后台扫描、退避调度、结果广播
 │       ├── Diagnostics.swift          # --diag 报告
 │       └── UI/

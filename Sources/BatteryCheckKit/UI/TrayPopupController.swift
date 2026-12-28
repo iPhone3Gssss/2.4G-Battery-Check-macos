@@ -111,7 +111,7 @@ final class TrayPopupContentView: FlippedView {
     private var theme: Theme
     private let titleLabel = NSTextField(labelWithString: AppInfo.title)
     private let timeLabel = NSTextField(labelWithString: "")
-    private let emptyLabel = NSTextField(labelWithString: "未检测到 2.4G 设备")
+    private let emptyLabel = NSTextField(labelWithString: "未检测到 2.4G / 蓝牙设备")
     private var rows: [PopupRowView] = []
     let refreshButton: ActionButton
     let mainButton: ActionButton
@@ -258,7 +258,7 @@ final class PopupRowView: FlippedView {
         guard let r = state.reading else { return "等待扫描" }
         if r.status == .ok && r.charging { return "充电中" }
         if r.status == .sleeping { return "休眠 · 动一下唤醒" }
-        if r.status == .noApi { return "固件未上报电量" }
+        if r.status == .noApi { return "设备未上报电量" }
         if r.status == .noAccess { return "系统未授权" }
         return r.connection.isEmpty ? "2.4G" : r.connection
     }

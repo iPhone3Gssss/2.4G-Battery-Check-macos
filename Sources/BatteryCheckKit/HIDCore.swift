@@ -66,14 +66,21 @@ public struct HidInterfaceInfo {
     public let instanceID: String
     public let interfaceNumber: Int
     public let reportIDs: Set<Int>
+    /// IOHIDDevice 的 Transport（"USB" / "Bluetooth Low Energy" / "Bluetooth" 等）。
+    public let transport: String
+    /// BLE 外设的唯一标识：与 CoreBluetooth 的 `CBPeripheral.identifier` 相同。
+    public let physicalDeviceID: String
 
     public var isVendorCollection: Bool { usagePage >= 0xFF00 }
+
+    /// 蓝牙 HID 设备（BLE 或经典蓝牙）；电量走 CoreBluetooth GATT，不是接收器私有协议。
+    public var isBluetooth: Bool { transport.lowercased().hasPrefix("bluetooth") }
 
     public init(path: String, vid: Int = 0, pid: Int = 0, product: String = "",
                 usagePage: Int = 0, usage: Int = 0,
                 inputLen: Int = 0, outputLen: Int = 0, featureLen: Int = 0,
                 instanceID: String = "", interfaceNumber: Int = -1,
-                reportIDs: Set<Int> = []) {
+                reportIDs: Set<Int> = [], transport: String = "", physicalDeviceID: String = "") {
         self.path = path
         self.vid = vid
         self.pid = pid
@@ -86,6 +93,8 @@ public struct HidInterfaceInfo {
         self.instanceID = instanceID
         self.interfaceNumber = interfaceNumber
         self.reportIDs = reportIDs
+        self.transport = transport
+        self.physicalDeviceID = physicalDeviceID
     }
 }
 
@@ -314,6 +323,8 @@ final class HIDRuntime {
             if exists { continue } // 集合视图已建过
 
             let product = stringProperty(ref, "Product")
+            let transport = stringProperty(ref, "Transport")
+            let physicalDeviceID = stringProperty(ref, "PhysicalDeviceUniqueID")
             let descriptor = dataProperty(ref, "ReportDescriptor")
             let parsed = descriptor.isEmpty ? [] : parseCollections(descriptor)
             var collections: [Collection] = []
@@ -327,7 +338,8 @@ final class HIDRuntime {
                     inputLen: intProperty(ref, "MaxInputReportSize"),
                     outputLen: intProperty(ref, "MaxOutputReportSize"),
                     featureLen: intProperty(ref, "MaxFeatureReportSize"),
-                    instanceID: key, interfaceNumber: interface)
+                    instanceID: key, interfaceNumber: interface,
+                    transport: transport, physicalDeviceID: physicalDeviceID)
                 collections.append(Collection(info: info))
             } else {
                 for item in parsed {
@@ -337,7 +349,8 @@ final class HIDRuntime {
                         usagePage: item.usagePage, usage: item.usage,
                         inputLen: item.length("in"), outputLen: item.length("out"),
                         featureLen: item.length("feat"), instanceID: key,
-                        interfaceNumber: interface, reportIDs: item.reportIDs)
+                        interfaceNumber: interface, reportIDs: item.reportIDs,
+                        transport: transport, physicalDeviceID: physicalDeviceID)
                     collections.append(Collection(info: info))
                 }
             }

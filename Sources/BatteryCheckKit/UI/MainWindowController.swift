@@ -188,7 +188,7 @@ final class MainContentView: FlippedView {
 
         for state in shown {
             guard let card = cards[state.key], let reading = state.reading else { continue }
-            let conn = reading.connection == "USB" ? "USB" : "2.4G"
+            let conn = reading.connection.isEmpty ? "2.4G" : reading.connection
             let infoName = state.info.dongleName.isEmpty ? friendlyName(state.info) : state.info.dongleName
             card.setData(CardData(name: Self.displayName(state), sub: "\(state.info.key) · \(infoName)",
                                   conn: conn, percent: reading.percent, status: reading.status,
@@ -204,7 +204,7 @@ final class MainContentView: FlippedView {
         } else if !all.isEmpty {
             subtitle.stringValue = "\(all.count) 个设备暂无可读电量数据"
         } else {
-            subtitle.stringValue = "未检测到 2.4G 设备"
+            subtitle.stringValue = "未检测到 2.4G / 蓝牙设备"
         }
 
         // 底部状态：授权与「有没有设备」按全部设备统计，其余按有读数的设备统计
@@ -223,7 +223,7 @@ final class MainContentView: FlippedView {
         } else if sleeping > 0 {
             footer.stringValue = "更新于 \(t) · \(ok) 个在线，\(sleeping) 个休眠（用一下设备即可唤醒）"
         } else if all.isEmpty {
-            footer.stringValue = "未检测到 2.4G 设备 · 更新于 \(t)"
+            footer.stringValue = "未检测到 2.4G / 蓝牙设备 · 更新于 \(t)"
         } else {
             footer.stringValue = "更新于 \(t) · 成功读取 \(ok)/\(all.count) 个设备"
         }
