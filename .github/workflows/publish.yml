@@ -12,68 +12,99 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: macos-latest
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      VERSION: v1.0.18
-      APP_ZIP: dist/2.4G-Battery-Check-v1.0.18-macOS-x86_64.zip
+      VERSION: v1.0.19
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify prebuilt app archive
+      - name: Show toolchain
         run: |
-          set -euo pipefail
-          echo "f317c808182e3ba63d5f0b7d36490ebe028264ca7e3d7cc492caad67f88d50a5  $APP_ZIP" | sha256sum -c -
-          unzip -l "$APP_ZIP" | sed -n '1,12p'
+          sw_vers
+          uname -m
+          swift --version
+          xcodebuild -version
 
-      - name: Build source archive
+      - name: Run tests
+        run: swift test
+
+      - name: Build universal app and package
         run: |
           set -euo pipefail
-          zip -qr /tmp/2.4G-Battery-Check-v1.0.18-source.zip \
-            Package.swift README.md .gitignore Resources Sources Tests scripts .github
-          ls -la /tmp/2.4G-Battery-Check-v1.0.18-source.zip
+          ARCHS="arm64 x86_64" ./scripts/build_app.sh release
+          APP="dist/2.4G Battery Check.app"
+          BIN="$APP/Contents/MacOS/2.4G Battery Check"
+          lipo -info "$BIN"
+          plutil -lint "$APP/Contents/Info.plist"
+          codesign --verify --deep --strict "$APP"
+          BUILT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          if [ "$BUILT_VERSION" != "${VERSION#v}" ]; then
+            echo "版本不一致：Info.plist=$BUILT_VERSION，期望=${VERSION#v}" >&2
+            exit 1
+          fi
+          APP_ZIP="dist/2.4G-Battery-Check-${VERSION}-macOS-universal.zip"
+          SRC_ZIP="dist/2.4G-Battery-Check-${VERSION}-source.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$APP_ZIP"
+          zip -qr "$SRC_ZIP" Package.swift README.md .gitignore Resources Sources Tests scripts .github
+          (cd dist && shasum -a 256 "$(basename "$APP_ZIP")" "$(basename "$SRC_ZIP")" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          echo "APP_ZIP=$APP_ZIP" >> "$GITHUB_ENV"
+          echo "SRC_ZIP=$SRC_ZIP" >> "$GITHUB_ENV"
 
       - name: Remove old releases and leftover tags
         run: |
           set -euo pipefail
-          tags=$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' || true)
-          for tag in $tags; do
+          gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' | while read -r tag; do
+            [ -n "$tag" ] || continue
             echo "Deleting release: $tag"
             gh release delete "$tag" --repo "$REPO" --yes --cleanup-tag || true
           done
+          remaining="$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' || true)"
+          if [ -n "$remaining" ]; then
+            echo "仍有残留 release: $remaining" >&2
+            exit 1
+          fi
           for tag in $(git ls-remote --tags --refs origin | awk '{print $2}' | sed 's|refs/tags/||'); do
+            [ "$tag" = "$VERSION" ] && continue
             echo "Deleting leftover tag: $tag"
             gh api -X DELETE "repos/$REPO/git/refs/tags/$tag" || true
           done
 
-      - name: Create new release with assets
+      - name: Create release
         run: |
           set -euo pipefail
           cat > /tmp/notes.md <<'NOTES'
-          ## 2.4G Battery Check v1.0.18 · 原生 Swift / AppKit + IOKit 重写版
+          ## 2.4G Battery Check v1.0.19 · 蓝牙外设电量支持
 
-          macOS 26 菜单栏外设电量工具，使用 Swift + AppKit 手写界面 + IOKit HID 重写，界面采用 macOS 26 Liquid Glass（`NSGlassEffectView`）。
+          macOS 26 菜单栏外设电量工具（Swift / AppKit + IOKit，Liquid Glass 界面）。本版新增蓝牙（BLE / 经典蓝牙 HID）外设电量显示。
+
+          ### 新增
+          - 蓝牙键盘、鼠标等 HID 外设电量：通过 CoreBluetooth GATT Battery Service（0x180F / 0x2A19）读取系统已连接蓝牙外设的 Battery Level，主窗口卡片与下拉面板标注「蓝牙」。
+          - Info.plist 增加 `NSBluetoothAlwaysUsageDescription`；首次运行会弹出「想要使用蓝牙」授权框，点「允许」后自动补扫一轮。
+          - 蓝牙电量读取不依赖「输入监控」授权；设备未提供电池服务时显示「设备未上报电量」。
+          - 蓝牙读数缓存 12 秒，读完立即取消本进程的 GATT 连接，不影响系统原有的蓝牙连接。
 
           ### 附件
-          - `2.4G-Battery-Check-v1.0.18-macOS-x86_64.zip`：已编译好的 `2.4G Battery Check.app`（x86_64，ad-hoc 签名，macOS 26.0+），解压后拖入「应用程序」。
-          - `2.4G-Battery-Check-v1.0.18-source.zip`：完整源码（Swift Package，`swift build` / `swift test` / `./scripts/build_app.sh release`）。
+          - `2.4G-Battery-Check-v1.0.19-macOS-universal.zip`：已编译好的 `2.4G Battery Check.app`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+），解压后拖入「应用程序」。
+          - `2.4G-Battery-Check-v1.0.19-source.zip`：完整源码（Swift Package，`swift build` / `swift test` / `./scripts/build_app.sh release`）。
+          - `SHA256SUMS.txt`：上述两个压缩包的 SHA-256 校验值。
 
           ### 说明
-          - 首次运行请在「系统设置 › 隐私与安全性 › 输入监控」中勾选本应用，否则读不到外设电量。
-          - 源码与编译好的 `.app` 也直接存放在仓库中（`Sources/`、`dist/2.4G Battery Check.app`）。
-          - 真机验证：VGN DragonFly F2 Pro Max 电量读取正常；新盟 XM-RF87 固件无电量通道时显示「固件未上报电量」。
+          - 首次运行请在「系统设置 › 隐私与安全性 › 输入监控」中勾选本应用（读取 2.4G / USB HID 电量需要）；蓝牙电量不需要该授权。
+          - 仓库中只保留最新版源码，不存放编译产物；Release 附件由本仓库的 GitHub Actions 工作流在 macOS runner 上从源码构建并发布。
+          - 真机验证：VGN DragonFly F2 Pro Max、新盟 XM-RF87（固件无电量通道，显示「设备未上报电量」）与蓝牙键盘 BT5.0 KB（60%）均可正常显示。
           NOTES
           gh release create "$VERSION" \
             "$APP_ZIP" \
-            /tmp/2.4G-Battery-Check-v1.0.18-source.zip \
+            "$SRC_ZIP" \
+            dist/SHA256SUMS.txt \
             --repo "$REPO" --target main \
-            --title "v1.0.18 · 原生 Swift / AppKit + IOKit 重写版" \
+            --title "v1.0.19 · 蓝牙外设电量支持" \
             --notes-file /tmp/notes.md
 
       - name: Show result
-        run: |
-          gh release view "$VERSION" --repo "$REPO" --json tagName,name,assets,url
-
+        run: gh release view "$VERSION" --repo "$REPO" --json tagName,name,assets,url
