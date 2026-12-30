@@ -17,7 +17,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      VERSION: v1.0.19
+      VERSION: v1.0.20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,32 +78,32 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/notes.md <<'NOTES'
-          ## 2.4G Battery Check v1.0.19 · 蓝牙外设电量支持
+          ## 2.4G Battery Check v1.0.20 · 蓝牙电量与系统一致 + 隐藏未上报设备
 
-          macOS 26 菜单栏外设电量工具（Swift / AppKit + IOKit，Liquid Glass 界面）。本版新增蓝牙（BLE / 经典蓝牙 HID）外设电量显示。
+          macOS 26 菜单栏外设电量工具（Swift / AppKit + IOKit + CoreBluetooth，Liquid Glass 界面）。
+
+          ### 修复
+          - 蓝牙外设电量直接采用 GATT Battery Service（0x180F / 0x2A19）的原始读数，不再经过电压平滑器，与「系统设置 › 蓝牙」显示的电量保持一致（此前会滞后于系统，例如系统显示 60% 而应用仍停在 50%）。
 
           ### 新增
-          - 蓝牙键盘、鼠标等 HID 外设电量：通过 CoreBluetooth GATT Battery Service（0x180F / 0x2A19）读取系统已连接蓝牙外设的 Battery Level，主窗口卡片与下拉面板标注「蓝牙」。
-          - Info.plist 增加 `NSBluetoothAlwaysUsageDescription`；首次运行会弹出「想要使用蓝牙」授权框，点「允许」后自动补扫一轮。
-          - 蓝牙电量读取不依赖「输入监控」授权；设备未提供电池服务时显示「设备未上报电量」。
-          - 蓝牙读数缓存 12 秒，读完立即取消本进程的 GATT 连接，不影响系统原有的蓝牙连接。
+          - 主界面「设置」新增「隐藏设备未上报电量」开关（默认关）：开启后，下拉面板、主窗口摘要与统计、菜单栏悬停提示中都不再显示状态为「设备未上报电量」的设备（如无电量通道的接收器、未提供电池服务的蓝牙设备）。设置即时生效并持久化为 `hide_unreported`。
 
           ### 附件
-          - `2.4G-Battery-Check-v1.0.19-macOS-universal.zip`：已编译好的 `2.4G Battery Check.app`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+），解压后拖入「应用程序」。
-          - `2.4G-Battery-Check-v1.0.19-source.zip`：完整源码（Swift Package，`swift build` / `swift test` / `./scripts/build_app.sh release`）。
+          - `2.4G-Battery-Check-v1.0.20-macOS-universal.zip`：已编译好的 `2.4G Battery Check.app`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+），解压后拖入「应用程序」。
+          - `2.4G-Battery-Check-v1.0.20-source.zip`：完整源码（Swift Package，`swift build` / `swift test` / `./scripts/build_app.sh release`）。
           - `SHA256SUMS.txt`：上述两个压缩包的 SHA-256 校验值。
 
           ### 说明
-          - 首次运行请在「系统设置 › 隐私与安全性 › 输入监控」中勾选本应用（读取 2.4G / USB HID 电量需要）；蓝牙电量不需要该授权。
+          - 首次运行请在「系统设置 › 隐私与安全性 › 输入监控」中勾选本应用（读取 2.4G / USB HID 电量需要，ad-hoc 签名重新构建后需要重新勾选）；蓝牙电量不需要该授权，首次运行会弹出「想要使用蓝牙」授权框。
           - 仓库中只保留最新版源码，不存放编译产物；Release 附件由本仓库的 GitHub Actions 工作流在 macOS runner 上从源码构建并发布。
-          - 真机验证：VGN DragonFly F2 Pro Max、新盟 XM-RF87（固件无电量通道，显示「设备未上报电量」）与蓝牙键盘 BT5.0 KB（60%）均可正常显示。
+          - 真机实测：蓝牙键盘 BT5.0 KB 的 GATT 原始读数为 60%，与「系统设置 › 蓝牙」显示一致（旧版因平滑器停在 50% 才出现不一致）；新盟 XM-RF87 无电量通道，可用新开关隐藏。
           NOTES
           gh release create "$VERSION" \
             "$APP_ZIP" \
             "$SRC_ZIP" \
             dist/SHA256SUMS.txt \
             --repo "$REPO" --target main \
-            --title "v1.0.19 · 蓝牙外设电量支持" \
+            --title "v1.0.20 · 蓝牙电量与系统一致 + 隐藏未上报设备" \
             --notes-file /tmp/notes.md
 
       - name: Show result

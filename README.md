@@ -16,7 +16,7 @@ macOS 菜单栏小工具：读取 2.4G 无线键鼠接收器（及蓝牙 / USB �
 swift build
 swift run BatteryCheck --demo           # 演示模式：两台模拟设备，不访问真实硬件
 
-# 单元测试（37 项）
+# 单元测试（40 项）
 swift test
 
 # 打包成 .app（生成图标、Info.plist 与 ad-hoc 签名）
@@ -31,7 +31,7 @@ ARCHS="arm64 x86_64" ./scripts/build_app.sh release   # 通用二进制（arm64 
 
 ## 预编译版本
 
-- GitHub Releases 提供最新构建的压缩包 `2.4G-Battery-Check-v1.0.19-macOS-universal.zip`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+）以及源码包 `2.4G-Battery-Check-v1.0.19-source.zip`，下载解压后把 `.app` 拖进「应用程序」即可。首次运行若被 Gatekeeper 拦截，请右键打开或在「系统设置 › 隐私与安全性」里允许。
+- GitHub Releases 提供最新构建的压缩包 `2.4G-Battery-Check-v1.0.20-macOS-universal.zip`（arm64 + x86_64 通用二进制，ad-hoc 签名，macOS 26.0+）以及源码包 `2.4G-Battery-Check-v1.0.20-source.zip`，下载解压后把 `.app` 拖进「应用程序」即可。首次运行若被 Gatekeeper 拦截，请右键打开或在「系统设置 › 隐私与安全性」里允许。
 - 仓库只保留最新版源码，不存放编译产物；`.github/workflows/publish.yml` 会在 macOS runner 上执行 `swift test`、构建通用二进制 `.app`、打包源码，并重建 Release（清除旧版本，只保留最新一个版本及两个附件）。在 Actions 页面手动运行 “Publish release” 可重新发布。
 
 ## 启动参数
@@ -50,9 +50,9 @@ ARCHS="arm64 x86_64" ./scripts/build_app.sh release   # 通用二进制（arm64 
 - **电量面板**：左键点击菜单栏图标，在图标正下方展开 Regular 磨砂玻璃面板（叠加主题染色，浅色主题在浅色或深色桌面下都保持浅底高对比文字与深色电量数字），列出每台设备的名称、连接方式/状态、电量数字与电池符号；底部有「立即刷新」与「显示主界面」。打开面板直接展示扫描线程的最新结果，不会因点击图标额外触发设备读取（需要立刻重读时按「立即刷新」）。失去焦点自动收起。
 - **主窗口**：不透明窗口 + Regular 玻璃卡片（240×224），每张卡片含设备插画（键盘/鼠标/耳机/其他）、名称、`键 · 产品名`、连接状态、电量百分比与电池符号；只列出有电量读数的设备。只有一台设备时卡片水平居中，多台时从左到右排列。右键卡片可「重命名设备…」「复制设备信息」「恢复默认名称」，左键点击复制设备信息；原地重命名的输入框文字在框内垂直居中。
 - **电量稳定显示**：由电压换算电量的设备（如 VGN 鼠标约 4mV 对应 1%）读数会随负载抖动，扫描器对百分比做按时间衰减的指数平滑并要求新值持续一段时间（差 2% 以上保持 15 秒、1% 缓慢漂移保持 60 秒）才更新显示，连点菜单栏图标或短暂移动鼠标不会让数字来回跳。
-- **设置面板**：刷新间隔（15 秒 / 30 秒 / 1 分钟 / 5 分钟）、立即刷新、低电量提醒开关与阈值（10% / 20% / 30%）、开机自启、主题（白天 / 夜间 / 跟随系统）、退出程序。
+- **设置面板**：刷新间隔（15 秒 / 30 秒 / 1 分钟 / 5 分钟）、立即刷新、低电量提醒开关与阈值（10% / 20% / 30%）、隐藏设备未上报电量开关（开启后主窗口、下拉面板、菜单栏提示与设备统计里都不再出现状态为「设备未上报电量」的设备）、开机自启、主题（白天 / 夜间 / 跟随系统）、退出程序。
 - **低电量通知**：屏幕右上角堆叠式通知卡片，5.2 秒自动消失；图标为圆角徽标 + 同色电池符号，按提醒紧急程度着色（低于阈值告急红 / 低电量提醒偏低橙 / 信息提示蓝，通知不使用绿色），标题、正文与辅助文字分层配色，最多两行正文超出自动截断。静默启动首轮不弹；同一次低电量只提醒一次；打开面板或主窗口前自动收掉。
-- **蓝牙设备电量**：蓝牙 HID 设备（BLE / 经典蓝牙）在界面中以「蓝牙」标注，电量通过 CoreBluetooth 的 GATT Battery Service（0x180F）读取 Battery Level 特征（0x2A19）。只查询系统当前已连接且声明了电池服务的蓝牙外设，按 `PhysicalDeviceUniqueID`（即 `CBPeripheral.identifier`）精确匹配；读完立即取消本进程的 GATT 连接，不影响系统原有的蓝牙连接。读数缓存 12 秒，避免扫描器的快速重试反复建立连接；设备未提供电池服务时显示「设备未上报电量」，蓝牙关闭 / 未授权时显示「不支持」并在诊断报告里说明原因。
+- **蓝牙设备电量**：蓝牙 HID 设备（BLE / 经典蓝牙）在界面中以「蓝牙」标注，电量通过 CoreBluetooth 的 GATT Battery Service（0x180F）读取 Battery Level 特征（0x2A19）。只查询系统当前已连接且声明了电池服务的蓝牙外设，按 `PhysicalDeviceUniqueID`（即 `CBPeripheral.identifier`）精确匹配；读完立即取消本进程的 GATT 连接，不影响系统原有的蓝牙连接。蓝牙 GATT 电量（0x2A19）本身就是设备上报的百分比，直接采用原始读数、不套用电压平滑器，因此与「系统设置 › 蓝牙」显示的电量保持一致。读数缓存 12 秒，避免扫描器的快速重试反复建立连接；设备未提供电池服务时显示「设备未上报电量」，蓝牙关闭 / 未授权时显示「不支持」并在诊断报告里说明原因。
 - **输入监控授权**：启动时检查 `IOHIDCheckAccess`，未授权时申请一次并每 2 秒轮询；拿到授权后自动补扫一轮并重启一次让权限生效；界面和通知里提供「去授权」入口，直接打开系统设置对应面板。蓝牙电量读取不依赖该授权。
 - **开机自启**：写入 `~/Library/LaunchAgents/com.vgn.2gbatterychk.plist`（参数为当前可执行文件 + `--tray`）；程序挪动位置后 `Autostart.syncPath()` 会自动改写并重新装载。
 - **主题**：白天 / 夜间 / 跟随系统；跟随系统时每 5 秒检查一次系统深浅色并热切换（窗口、卡片、面板、通知、菜单栏图标一起变）。
@@ -83,7 +83,7 @@ ARCHS="arm64 x86_64" ./scripts/build_app.sh release   # 通用二进制（arm64 
 | 诊断报告 | `~/Library/Logs/2.4GBatteryCheck/diagnostics.txt` |
 | 开机自启 | `~/Library/LaunchAgents/com.vgn.2gbatterychk.plist` |
 | 单实例锁 | `~/Library/Application Support/2.4GBatteryCheck/instance.lock` |
-| 设置 | `UserDefaults` 域 `com.vgn.2gbatterychk`（键名与上游一致：`refresh_seconds`、`theme`、`autostart`、`low_battery_alert`、`low_battery_threshold`、`custom_names`） |
+| 设置 | `UserDefaults` 域 `com.vgn.2gbatterychk`（键名与上游一致：`refresh_seconds`、`theme`、`autostart`、`low_battery_alert`、`low_battery_threshold`、`custom_names`；新增 `hide_unreported` 控制隐藏未上报电量的设备） |
 
 > 设置保存在本应用自己的 `UserDefaults` 域里，与上游 Python 版的 `QSettings`（`com.vgn-battery.2.4G Battery Check.plist`）互不影响，两个版本可以同时安装。
 

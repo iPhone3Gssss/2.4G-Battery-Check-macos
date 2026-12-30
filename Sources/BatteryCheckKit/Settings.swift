@@ -27,6 +27,7 @@ public final class Settings {
             "autostart": false,
             "low_battery_alert": true,
             "low_battery_threshold": 20,
+            "hide_unreported": false,
         ])
     }
 
@@ -53,6 +54,12 @@ public final class Settings {
     public var lowBatteryThreshold: Int {
         get { max(1, min(99, defaults.integer(forKey: "low_battery_threshold"))) }
         set { defaults.set(newValue, forKey: "low_battery_threshold") }
+    }
+
+    /// 是否在界面中隐藏「设备未上报电量」（noApi）的设备。
+    public var hideUnreported: Bool {
+        get { defaults.bool(forKey: "hide_unreported") }
+        set { defaults.set(newValue, forKey: "hide_unreported") }
     }
 
     public var customNames: [String: String] {

@@ -442,4 +442,56 @@ final class BluetoothBatteryTests: XCTestCase {
             return XCTFail("缺少用途说明时应返回 unavailable，实际 \(result)")
         }
     }
+
+    func testDisplayedPercentUsesRawGATTValueForBluetooth() {
+        // 蓝牙 GATT 电量是设备直接上报的百分比，必须原样显示，不能套平滑器否则会滞后于系统设置
+        let bt = bluetoothDevice()
+        let btState = DeviceState(info: bt)
+        XCTAssertEqual(BatteryScanner.displayedPercent(50, device: bt, state: btState, at: 0), 50)
+        XCTAssertEqual(BatteryScanner.displayedPercent(60, device: bt, state: btState, at: 1), 60)
+
+        // 非蓝牙设备仍由平滑器过滤电压换算带来的突变
+        let wired = DeviceInfo(key: "046D:C53F", vid: 0x046D, pid: 0xC53F, kind: "mouse")
+        wired.interfaces.append(HidInterfaceInfo(path: "/dev/usb", usagePage: 0x01, usage: 0x02,
+                                                 transport: "USB"))
+        let wiredState = DeviceState(info: wired)
+        XCTAssertEqual(BatteryScanner.displayedPercent(50, device: wired, state: wiredState, at: 0), 50)
+        XCTAssertEqual(BatteryScanner.displayedPercent(60, device: wired, state: wiredState, at: 1), 50)
+    }
+}
+
+final class SettingsHideUnreportedTests: XCTestCase {
+    func testHideUnreportedDefaultsOffAndPersists() {
+        let suite = "BatteryCheckKitTests.hideUnreported"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = Settings(defaults: defaults)
+        XCTAssertFalse(settings.hideUnreported)
+        settings.hideUnreported = true
+        XCTAssertTrue(Settings(defaults: defaults).hideUnreported)
+        settings.hideUnreported = false
+        XCTAssertFalse(Settings(defaults: defaults).hideUnreported)
+    }
+}
+
+final class VisibleStatesTests: XCTestCase {
+    private func makeState(_ key: String, status: DeviceStatus) -> DeviceState {
+        let info = DeviceInfo(key: key, vid: 1, pid: 2, dongleName: key, kind: "keyboard")
+        let state = DeviceState(info: info)
+        state.reading = BatteryReading(percent: status == .ok ? 50 : nil, status: status)
+        return state
+    }
+
+    func testHideUnreportedOnlyRemovesNoApiDevices() {
+        let states = [makeState("OK", status: .ok),
+                      makeState("NOAPI", status: .noApi),
+                      makeState("SLEEP", status: .sleeping),
+                      makeState("NOACCESS", status: .noAccess)]
+        XCTAssertEqual(AppController.visibleStates(states, hideUnreported: false).map(\.key),
+                       ["OK", "NOAPI", "SLEEP", "NOACCESS"])
+        XCTAssertEqual(AppController.visibleStates(states, hideUnreported: true).map(\.key),
+                       ["OK", "SLEEP", "NOACCESS"])
+    }
 }
