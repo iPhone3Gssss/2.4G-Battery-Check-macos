@@ -98,6 +98,11 @@ class BatteryScanner {
     /// 连续多少轮读不到就把「休眠」改判为「未开放」（只对陌生型号）。
     static let noDataRounds = 5
 
+    /// 只有电压换算出来的读数才走平滑器。
+    /// 蓝牙 GATT Battery Level（0x2A19）是设备直接上报的整数百分比，与系统设置同源，
+    /// 平滑只会让它滞后、和系统里显示的电量对不上。
+    static func shouldStabilize(isBluetooth: Bool) -> Bool { !isBluetooth }
+
     private let lock = NSRecursiveLock()
     var states: [String: DeviceState] = [:]
     private var callbacks: [([DeviceState]) -> Void] = []
@@ -306,8 +311,11 @@ class BatteryScanner {
             let now = Date().timeIntervalSince1970
             let elapsed = now - deviceStart
             let rawPercent = reading.percent
-            if reading.ok, let percent = reading.percent {
-                reading.percent = Self.displayedPercent(percent, device: device, state: state, at: now)
+            // 蓝牙 GATT Battery Level（0x2A19）本身就是设备上报的整数百分比，不做平滑：
+            // 平滑会让显示落后于系统设置里显示的当前值，导致两处电量对不上。
+            // 电压换算类设备（2.4G 鼠标等）读数抖动大，仍走平滑器。
+            if reading.ok, let percent = reading.percent, Self.shouldStabilize(isBluetooth: device.isBluetooth) {
+                reading.percent = state.stabilizer.feed(percent, at: now)
             }
             let pctText = reading.percent.map { String($0) } ?? "nil"
             let rawNote = rawPercent != nil && rawPercent != reading.percent ? " raw=\(rawPercent!)" : ""
@@ -334,14 +342,6 @@ class BatteryScanner {
         logInfo(String(format: "scan_once: %d devices (%d shown) in %.1fs",
                        devices.count, merged.count, Date().timeIntervalSince1970 - start))
         return merged
-    }
-
-    /// 界面显示的电量：蓝牙 GATT 电池等级（0x2A19）本身就是设备上报的百分比，
-    /// 直接采用原值，才能和「系统设置 › 蓝牙」里的电量保持一致；其余设备多由电压
-    /// 换算，继续交给平滑器过滤负载抖动带来的跳动。
-    static func displayedPercent(_ raw: Int, device: DeviceInfo, state: DeviceState,
-                                 at time: TimeInterval) -> Int {
-        device.isBluetooth ? raw : state.stabilizer.feed(raw, at: time)
     }
 
     /// 同一物理设备的合并：鼠标插线充电/有线使用时走 USB 直连接口，其 2.4G 接收器

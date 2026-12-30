@@ -17,17 +17,17 @@ final class SettingsPanelView: NSView {
     let lblTitle = NSTextField(labelWithString: "设置")
     private let lblRefresh = NSTextField(labelWithString: "刷新间隔")
     private let lblAlert = NSTextField(labelWithString: "低电量提醒")
-    private let lblHide = NSTextField(labelWithString: "隐藏设备未上报电量")
     private let lblAutostart = NSTextField(labelWithString: "开机自启")
     private let lblTheme = NSTextField(labelWithString: "主题")
+    private let lblHide = NSTextField(labelWithString: "隐藏未上报设备")
     private let lblHint = NSTextField(labelWithString: "菜单栏图标：左键打开电量面板（面板里可回到本界面）；重命名设备：右键设备卡片")
 
     let segRefresh: SegmentedControl
     let segAlert: SegmentedControl
     let segLow: SegmentedControl
-    let segHide: SegmentedControl
     let segAutostart: SegmentedControl
     let segTheme: SegmentedControl
+    let segHide: SegmentedControl
     let btnRefresh: ActionButton
     let btnQuit: ActionButton
 
@@ -46,9 +46,9 @@ final class SettingsPanelView: NSView {
         self.segRefresh = SegmentedControl(options: REFRESH_OPTIONS, theme: theme)
         self.segAlert = SegmentedControl(options: [("开", true), ("关", false)], theme: theme)
         self.segLow = SegmentedControl(options: LOW_THRESHOLD_OPTIONS.map { ("\($0)%", $0) }, theme: theme)
-        self.segHide = SegmentedControl(options: [("开", true), ("关", false)], theme: theme)
         self.segAutostart = SegmentedControl(options: [("开", true), ("关", false)], theme: theme)
         self.segTheme = SegmentedControl(options: THEME_OPTIONS, theme: theme)
+        self.segHide = SegmentedControl(options: [("开", true), ("关", false)], theme: theme)
         self.btnRefresh = ActionButton(title: "立即刷新", style: .secondary, theme: theme, padding: 14, height: 26)
         self.btnQuit = ActionButton(title: "退出程序", style: .link(theme.battLow), theme: theme,
                                     fontSize: 12, padding: 6, height: 22)
@@ -61,14 +61,14 @@ final class SettingsPanelView: NSView {
         glass.contentView = content
 
         lblTitle.font = uiFont(13, weight: .semibold)
-        for label in [lblRefresh, lblAlert, lblHide, lblAutostart, lblTheme] {
+        for label in [lblRefresh, lblAlert, lblAutostart, lblTheme, lblHide] {
             label.font = uiFont(12)
             label.lineBreakMode = .byTruncatingTail
         }
         lblHint.font = uiFont(11)
         lblHint.lineBreakMode = .byTruncatingTail
-        for view in [lblTitle, lblRefresh, lblAlert, lblHide, lblAutostart, lblTheme, lblHint,
-                     segRefresh, segAlert, segLow, segHide, segAutostart, segTheme,
+        for view in [lblTitle, lblRefresh, lblAlert, lblAutostart, lblTheme, lblHide, lblHint,
+                     segRefresh, segAlert, segLow, segAutostart, segTheme, segHide,
                      btnRefresh, btnQuit] as [NSView] {
             content.addSubview(view)
         }
@@ -81,11 +81,11 @@ final class SettingsPanelView: NSView {
         let low = settings.lowBatteryThreshold
         let nearestLow = LOW_THRESHOLD_OPTIONS.min { abs($0 - low) < abs($1 - low) } ?? 20
         segLow.setValue(nearestLow)
-        segHide.setValue(settings.hideUnreported)
         let realAutostart = Autostart.isEnabled()
         settings.autostart = realAutostart
         segAutostart.setValue(realAutostart)
         segTheme.setValue(settings.theme)
+        segHide.setValue(settings.hideUnreported)
         applyTheme(theme)
         wire()
         needsLayout = true
@@ -108,11 +108,6 @@ final class SettingsPanelView: NSView {
             self.settings.lowBatteryThreshold = threshold
             self.onSettingsChanged?()
         }
-        segHide.onChange = { [weak self] value in
-            guard let self, let on = value as? Bool else { return }
-            self.settings.hideUnreported = on
-            self.onSettingsChanged?()
-        }
         segAutostart.onChange = { [weak self] value in
             guard let self, let on = value as? Bool else { return }
             if Autostart.setEnabled(on) {
@@ -126,6 +121,11 @@ final class SettingsPanelView: NSView {
             self.settings.theme = name
             self.onSettingsChanged?()
         }
+        segHide.onChange = { [weak self] value in
+            guard let self, let on = value as? Bool else { return }
+            self.settings.hideUnreported = on
+            self.onSettingsChanged?()
+        }
         btnRefresh.onClick = { [weak self] in self?.onRefresh?() }
         btnQuit.onClick = { [weak self] in self?.onQuit?() }
     }
@@ -134,9 +134,9 @@ final class SettingsPanelView: NSView {
         self.theme = theme
         glass.appearance = Glass.appearance(for: theme)
         lblTitle.textColor = theme.text
-        for label in [lblRefresh, lblAlert, lblHide, lblAutostart, lblTheme] { label.textColor = theme.textDim }
+        for label in [lblRefresh, lblAlert, lblAutostart, lblTheme, lblHide] { label.textColor = theme.textDim }
         lblHint.textColor = theme.textFaint
-        for seg in [segRefresh, segAlert, segLow, segHide, segAutostart, segTheme] { seg.applyTheme(theme) }
+        for seg in [segRefresh, segAlert, segLow, segAutostart, segTheme, segHide] { seg.applyTheme(theme) }
         btnRefresh.applyTheme(theme)
         btnQuit.applyTheme(theme)
         needsLayout = true
@@ -184,12 +184,6 @@ final class SettingsPanelView: NSView {
         segLow.frame = CGRect(x: segAlert.frame.maxX + 14, y: y, width: lowSize.width, height: lowSize.height)
         y += rowH + rowGap
 
-        // 隐藏设备未上报电量
-        placeLabel(lblHide, y)
-        let hideSize = segHide.preferredSize
-        segHide.frame = CGRect(x: Self.gridX, y: y, width: hideSize.width, height: hideSize.height)
-        y += rowH + rowGap
-
         // 开机自启
         placeLabel(lblAutostart, y)
         let autoSize = segAutostart.preferredSize
@@ -200,6 +194,12 @@ final class SettingsPanelView: NSView {
         placeLabel(lblTheme, y)
         let themeSize = segTheme.preferredSize
         segTheme.frame = CGRect(x: Self.gridX, y: y, width: themeSize.width, height: themeSize.height)
+        y += rowH + rowGap
+
+        // 隐藏未上报设备
+        placeLabel(lblHide, y)
+        let hideSize = segHide.preferredSize
+        segHide.frame = CGRect(x: Self.gridX, y: y, width: hideSize.width, height: hideSize.height)
         y += rowH + 12
 
         lblHint.frame = CGRect(x: Self.padX, y: y, width: W - Self.padX * 2, height: 14)

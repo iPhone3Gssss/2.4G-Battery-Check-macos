@@ -1,17 +1,18 @@
 import AppKit
 
-/// 低电量通知的排版常量（尺寸对照 macOS 26 系统横幅实测：宽 340 点、图标 30 点）。
+/// 低电量通知的排版常量（极简两行式卡片：左侧电量符号 + 标题 / 正文）。
 enum ToastLayout {
     static let width: CGFloat = 340
-    static let pad: CGFloat = 13
-    static let icon: CGFloat = 30
-    static let iconTop: CGFloat = 11
+    static let radius: CGFloat = 20
+    static let pad: CGFloat = 14
+    /// 左侧电量符号宽度（高度按 BatteryGlyph 宽高比换算）。
+    static let icon: CGFloat = 26
     static let textGap: CGFloat = 11
+    static let topPad: CGFloat = 11
+    static let titleHeight: CGFloat = 17
+    static let titleBodyGap: CGFloat = 2
     static let lineHeight: CGFloat = 16
-    static let nameY: CGFloat = 10
-    static let titleY: CGFloat = 24
-    static let bodyY: CGFloat = 42
-    static let bottom: CGFloat = 11
+    static let bottomPad: CGFloat = 12
     static let maxLines = 2
     static let marginX: CGFloat = 20
     static let marginTop: CGFloat = 8
@@ -20,10 +21,12 @@ enum ToastLayout {
 
     static var textX: CGFloat { pad + icon + textGap }
     static var textWidth: CGFloat { width - textX - pad }
+    static var titleY: CGFloat { topPad }
+    static var bodyY: CGFloat { topPad + titleHeight + titleBodyGap }
 
-    /// 标题区固定，正文按行数长（1 行 69 点、2 行 85 点）。
+    /// 标题一行 + 正文按行数长（1 行 58 点、2 行 74 点）。
     static func height(lines: Int) -> CGFloat {
-        bodyY + CGFloat(lines) * lineHeight + bottom
+        topPad + titleHeight + titleBodyGap + CGFloat(max(1, lines)) * lineHeight + bottomPad
     }
 
     private static func bodyAttributes() -> [NSAttributedString.Key: Any] {
@@ -92,22 +95,13 @@ final class ToastPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// 通知的语义色板：图标底色与电池符号按提醒的紧急程度取色——低于阈值用告急红，
-/// 其余低电量提醒用偏低橙，不带电量数字的信息类通知用强调蓝；通知只用于提醒，不出现绿色。
-/// 文字单独给一套对比度足够的颜色，不随玻璃透出的壁纸明暗飘。
+/// 通知的语义色板：图标按提醒紧急程度取色——低于阈值告急红，其余低电量提醒偏低橙，
+/// 不带电量数字的信息类通知用强调蓝；通知只用于提醒，不出现绿色。
+/// 文字单独给一套对比度足够的颜色，随深浅主题切换，不随玻璃透出的壁纸明暗飘。
 private enum ToastPalette {
     static func accent(theme: Theme, percent: Int?) -> NSColor {
         guard let percent else { return theme.accent }
         return percent < theme.lowThreshold ? theme.battLow : theme.battWarn
-    }
-
-    /// 图标圆角底板：同一语义色的淡染 + 细描边。
-    static func badgeFill(accent: NSColor, theme: Theme) -> NSColor {
-        accent.withAlphaComponent(theme.name == ThemeName.dark ? 0.24 : 0.15)
-    }
-
-    static func badgeStroke(accent: NSColor, theme: Theme) -> NSColor {
-        accent.withAlphaComponent(theme.name == ThemeName.dark ? 0.40 : 0.30)
     }
 
     static func title(_ theme: Theme) -> NSColor {
@@ -118,12 +112,18 @@ private enum ToastPalette {
         theme.name == ThemeName.dark ? .hex(0xE8E8EE) : .hex(0x3C3C43)
     }
 
-    static func meta(_ theme: Theme) -> NSColor {
-        theme.name == ThemeName.dark ? .hex(0xB6B6C0) : .hex(0x6A6A72)
+    /// 只叠一层很薄的浅色反光：保留 NSGlassEffectView 的透光层次，
+    /// 深色主题下不会像厚底色那样压成一块黑板，浅色主题下让玻璃底更亮更稳。
+    static func sheen(theme: Theme) -> (top: NSColor, bottom: NSColor) {
+        if theme.name == ThemeName.dark {
+            return (NSColor(white: 1, alpha: 0.10), NSColor(white: 1, alpha: 0.015))
+        }
+        return (NSColor(white: 1, alpha: 0.22), NSColor(white: 1, alpha: 0.04))
     }
 }
 
-/// 屏幕右上角自动消失的通知卡片（Regular 玻璃 + 主题染色，保证小字在任意壁纸上都读得清）。
+/// 屏幕右上角自动消失的通知卡片：Regular 玻璃 + 极薄反光，左侧一枚语义色电量符号，
+/// 右侧标题与一行/两行正文；不画实底、不加多余装饰，深浅主题下都保持足够对比度。
 final class ToastContentView: FlippedView {
     var theme: Theme
     let title: String
@@ -148,57 +148,34 @@ final class ToastContentView: FlippedView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let t = theme
-        let W = bounds.width
-        let radius: CGFloat = 14
+        let radius = ToastLayout.radius
 
         ctx.saveGState()
         ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
         ctx.clip()
-        // 通知里是密集小字：在 Regular 玻璃上再压一层偏实的主题染色，让文字衬底始终够稳
-        let base: (CGFloat, CGFloat, CGFloat, CGFloat) = t.name == ThemeName.dark
-            ? (24, 24, 28, 176) : (255, 255, 255, 150)
-        let top = NSColor(srgbRed: base.0 / 255, green: base.1 / 255, blue: base.2 / 255, alpha: base.3 / 255)
-        let bottom = NSColor(srgbRed: base.0 / 255, green: base.1 / 255, blue: base.2 / 255, alpha: max(0, base.3 - 16) / 255)
-        drawGlassTint(in: bounds, radius: radius, ctx: ctx, top: top, bottom: bottom)
+        let sheen = ToastPalette.sheen(theme: t)
+        drawGlassTint(in: bounds, radius: radius, ctx: ctx, top: sheen.top, bottom: sheen.bottom)
         drawGlassEdge(in: bounds, radius: radius, ctx: ctx, theme: t)
         ctx.restoreGState()
 
-        // 图标：语义色圆角底板 + 同色电池符号，颜色与提醒的紧急程度一致
+        // 图标：一枚语义色电量符号，不加底板
         let accent = ToastPalette.accent(theme: t, percent: percent)
-        let badge = CGRect(x: ToastLayout.pad + 1, y: ToastLayout.iconTop + 1,
-                           width: ToastLayout.icon - 2, height: ToastLayout.icon - 2)
-        let badgePath = CGPath(roundedRect: badge, cornerWidth: 8, cornerHeight: 8, transform: nil)
-        ctx.addPath(badgePath)
-        ctx.setFillColor(ToastPalette.badgeFill(accent: accent, theme: t).cgColor)
-        ctx.fillPath()
-        ctx.addPath(badgePath)
-        ctx.setStrokeColor(ToastPalette.badgeStroke(accent: accent, theme: t).cgColor)
-        ctx.setLineWidth(1)
-        ctx.strokePath()
-
-        let glyphH: CGFloat = 16
-        let glyphW = BatteryGlyph.width(forHeight: glyphH)
-        let glyphRect = CGRect(x: floor(badge.midX - glyphW / 2), y: floor(badge.midY - glyphH / 2),
-                               width: glyphW, height: glyphH)
+        let glyphH = ToastLayout.icon * BatteryGlyph.ratio
+        let glyphRect = CGRect(x: ToastLayout.pad, y: floor((bounds.height - glyphH) / 2),
+                               width: ToastLayout.icon, height: glyphH)
         BatteryGlyph.draw(in: glyphRect, ctx: ctx, percent: percent, charging: charging, color: accent)
 
         let tx = ToastLayout.textX
         let tw = ToastLayout.textWidth
-        // 第一行：应用名 + 「现在」
-        let meta = ToastPalette.meta(t)
-        drawTextRow(AppInfo.title, in: CGRect(x: tx, y: ToastLayout.nameY, width: tw - 42, height: 13),
-                    font: uiFont(11, weight: .medium), color: meta, alignment: .left)
-        drawTextRow("现在", in: CGRect(x: W - ToastLayout.pad - 42, y: ToastLayout.nameY, width: 42, height: 13),
-                    font: uiFont(11, weight: .medium), color: meta, alignment: .right)
-        // 第二行：标题
-        drawTextRow(title, in: CGRect(x: tx, y: ToastLayout.titleY, width: tw, height: 17),
+        drawTextRow(title, in: CGRect(x: tx, y: ToastLayout.titleY, width: tw, height: ToastLayout.titleHeight),
                     font: uiFont(13, weight: .semibold), color: ToastPalette.title(t), alignment: .left)
-        // 正文：最多两行
         if !body.isEmpty {
-            let bodyRect = CGRect(x: tx, y: ToastLayout.bodyY, width: tw, height: CGFloat(lines) * ToastLayout.lineHeight + 1)
+            let bodyRect = CGRect(x: tx, y: ToastLayout.bodyY, width: tw,
+                                  height: CGFloat(lines) * ToastLayout.lineHeight + 1)
             ctx.saveGState()
             ctx.clip(to: bodyRect)
-            let string = NSAttributedString(string: body, attributes: ToastLayout.bodyDrawingAttributes(color: ToastPalette.body(t)))
+            let string = NSAttributedString(string: body,
+                                            attributes: ToastLayout.bodyDrawingAttributes(color: ToastPalette.body(t)))
             string.draw(with: CGRect(x: bodyRect.minX, y: bodyRect.minY, width: bodyRect.width,
                                      height: bodyRect.height + 2),
                         options: [.usesLineFragmentOrigin, .usesFontLeading])
@@ -227,13 +204,13 @@ final class ToastManager {
                                     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.isOpaque = false
             panel.backgroundColor = .clear
-            panel.hasShadow = false
+            panel.hasShadow = true
             panel.level = .statusBar
             panel.ignoresMouseEvents = true
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.isReleasedWhenClosed = false
             panel.appearance = Glass.appearance(for: theme)
-            self.glass = Glass.make(style: .regular, radius: 14, theme: theme)
+            self.glass = Glass.make(style: .regular, radius: ToastLayout.radius, theme: theme)
             panel.contentView = glass
             glass.frame = panel.contentView!.bounds
             content.frame = glass.bounds

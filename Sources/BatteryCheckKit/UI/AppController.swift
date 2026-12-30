@@ -117,12 +117,6 @@ public final class AppController: NSObject {
 
     // MARK: - 数据
 
-    /// 按设置过滤要展示的设备：开启「隐藏设备未上报电量」时去掉 noApi 设备。
-    static func visibleStates(_ states: [DeviceState], hideUnreported: Bool) -> [DeviceState] {
-        guard hideUnreported else { return states }
-        return states.filter { $0.reading?.status != .noApi }
-    }
-
     func handleStates(_ states: [DeviceState]) {
         lastStates = states
         // 自定义设备名注入
@@ -130,14 +124,19 @@ public final class AppController: NSObject {
             let custom = settings.customNames[state.key]
             state.displayName = (custom?.isEmpty == false) ? custom : nil
         }
-        refreshVisibleStates()
+        presentStates(states)
         maybeRestartForAccess(states)
-        checkLowBattery(states)
+        checkLowBattery(Self.visibleStates(states, hideUnreported: settings.hideUnreported))
     }
 
-    /// 把（按设置过滤后的）最新状态推给主窗口、面板与菜单栏。
-    private func refreshVisibleStates() {
-        let visible = Self.visibleStates(lastStates, hideUnreported: settings.hideUnreported)
+    /// 按「隐藏未上报设备」设置过滤后，把同一份可见列表交给主窗口、面板与菜单栏提示。
+    static func visibleStates(_ states: [DeviceState], hideUnreported: Bool) -> [DeviceState] {
+        guard hideUnreported else { return states }
+        return states.filter { $0.reading?.status != .noApi }
+    }
+
+    private func presentStates(_ states: [DeviceState]) {
+        let visible = Self.visibleStates(states, hideUnreported: settings.hideUnreported)
         windowController.updateDevices(visible)
         popup.setStates(visible)
         updateTray(visible)
@@ -175,7 +174,7 @@ public final class AppController: NSObject {
             let custom = settings.customNames[state.key]
             state.displayName = (custom?.isEmpty == false) ? custom : nil
         }
-        refreshVisibleStates()
+        presentStates(lastStates)
     }
 
     // MARK: - 菜单栏
@@ -247,8 +246,8 @@ public final class AppController: NSObject {
         // 设备负载波动带着跳（需要立刻重读有「立即刷新」按钮）。
         windowController.hideWindow()
         ToastManager.shared.dismissAll()
-        popup.show(states: Self.visibleStates(lastStates, hideUnreported: settings.hideUnreported),
-                   anchorRect: statusBar.anchorRect)
+        let visible = Self.visibleStates(lastStates, hideUnreported: settings.hideUnreported)
+        popup.show(states: visible, anchorRect: statusBar.anchorRect)
         logInfo("打开电量面板")
     }
 
@@ -304,8 +303,8 @@ public final class AppController: NSObject {
     private func settingsChanged() {
         scanner.interval = TimeInterval(max(15, settings.refreshSeconds))
         applyTheme(resolveTheme(settings.theme))
-        // 设置里切换「隐藏设备未上报电量」等展示类选项后，用已有数据立即重绘
-        refreshVisibleStates()
+        // 「隐藏未上报设备」等开关立即生效，不用等下一轮扫描
+        presentStates(lastStates)
     }
 
     private func checkSystemTheme() {

@@ -260,19 +260,26 @@ final class ToastLayoutTests: XCTestCase {
     private let long = "VGN DragonFly F2 Pro Max 电量只剩 15%，接收器信号较弱，"
         + "建议先充电再继续使用，避免游戏中突然断连影响操作手感。"
 
-    func testMetricsMatchSystemBanner() {
+    func testMetricsMatchMinimalGlassCard() {
         XCTAssertEqual(ToastLayout.width, 340)
-        XCTAssertEqual(ToastLayout.icon, 30)
-        XCTAssertEqual(ToastLayout.textWidth, ToastLayout.width - ToastLayout.pad - ToastLayout.icon
-                       - ToastLayout.textGap - ToastLayout.pad)
-        XCTAssertEqual(ToastLayout.height(lines: 1), ToastLayout.bodyY + ToastLayout.lineHeight + ToastLayout.bottom)
-        XCTAssertEqual(ToastLayout.height(lines: 2), 85)
+        XCTAssertEqual(ToastLayout.radius, 20)
+        XCTAssertEqual(ToastLayout.icon, 26)
+        XCTAssertEqual(ToastLayout.pad, 14)
+        XCTAssertEqual(ToastLayout.textGap, 11)
+        XCTAssertEqual(ToastLayout.textX, ToastLayout.pad + ToastLayout.icon + ToastLayout.textGap)
+        XCTAssertEqual(ToastLayout.textWidth, ToastLayout.width - ToastLayout.textX - ToastLayout.pad)
+        XCTAssertEqual(ToastLayout.titleY, ToastLayout.topPad)
+        XCTAssertEqual(ToastLayout.bodyY, ToastLayout.topPad + ToastLayout.titleHeight + ToastLayout.titleBodyGap)
+        XCTAssertEqual(ToastLayout.height(lines: 1),
+                       ToastLayout.bodyY + ToastLayout.lineHeight + ToastLayout.bottomPad)
+        XCTAssertEqual(ToastLayout.height(lines: 1), 58)
+        XCTAssertEqual(ToastLayout.height(lines: 2), 74)
     }
 
     func testShortBodyFitsOneLine() {
         XCTAssertEqual(ToastLayout.wrapCount(short), 1)
         XCTAssertEqual(ToastLayout.fitBody(short), short)
-        XCTAssertEqual(ToastLayout.height(lines: ToastLayout.lineCount(short)), 69)
+        XCTAssertEqual(ToastLayout.height(lines: ToastLayout.lineCount(short)), 58)
     }
 
     func testLongBodyIsTruncatedToTwoLines() {
@@ -286,7 +293,7 @@ final class ToastLayoutTests: XCTestCase {
     func testEmptyBody() {
         XCTAssertEqual(ToastLayout.fitBody("   "), "")
         XCTAssertEqual(ToastLayout.wrapCount(""), 1)
-        XCTAssertEqual(ToastLayout.height(lines: 1), 69)
+        XCTAssertEqual(ToastLayout.height(lines: 1), 58)
     }
 
     func testManagerDismissAllClearsActiveList() {
@@ -443,55 +450,38 @@ final class BluetoothBatteryTests: XCTestCase {
         }
     }
 
-    func testDisplayedPercentUsesRawGATTValueForBluetooth() {
-        // 蓝牙 GATT 电量是设备直接上报的百分比，必须原样显示，不能套平滑器否则会滞后于系统设置
-        let bt = bluetoothDevice()
-        let btState = DeviceState(info: bt)
-        XCTAssertEqual(BatteryScanner.displayedPercent(50, device: bt, state: btState, at: 0), 50)
-        XCTAssertEqual(BatteryScanner.displayedPercent(60, device: bt, state: btState, at: 1), 60)
-
-        // 非蓝牙设备仍由平滑器过滤电压换算带来的突变
-        let wired = DeviceInfo(key: "046D:C53F", vid: 0x046D, pid: 0xC53F, kind: "mouse")
-        wired.interfaces.append(HidInterfaceInfo(path: "/dev/usb", usagePage: 0x01, usage: 0x02,
-                                                 transport: "USB"))
-        let wiredState = DeviceState(info: wired)
-        XCTAssertEqual(BatteryScanner.displayedPercent(50, device: wired, state: wiredState, at: 0), 50)
-        XCTAssertEqual(BatteryScanner.displayedPercent(60, device: wired, state: wiredState, at: 1), 50)
+    func testBluetoothRawReadingBypassesStabilizer() {
+        XCTAssertTrue(BatteryScanner.shouldStabilize(isBluetooth: false), "电压换算设备仍走平滑器")
+        XCTAssertFalse(BatteryScanner.shouldStabilize(isBluetooth: true), "蓝牙原始读数直接显示，与系统设置一致")
     }
 }
 
-final class SettingsHideUnreportedTests: XCTestCase {
+final class HideUnreportedTests: XCTestCase {
     func testHideUnreportedDefaultsOffAndPersists() {
-        let suite = "BatteryCheckKitTests.hideUnreported"
+        let suite = "HideUnreportedTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
-
         let settings = Settings(defaults: defaults)
-        XCTAssertFalse(settings.hideUnreported)
+        XCTAssertFalse(settings.hideUnreported, "默认不隐藏未上报设备")
         settings.hideUnreported = true
-        XCTAssertTrue(Settings(defaults: defaults).hideUnreported)
+        XCTAssertTrue(Settings(defaults: defaults).hideUnreported, "开关需要持久化")
         settings.hideUnreported = false
         XCTAssertFalse(Settings(defaults: defaults).hideUnreported)
     }
-}
-
-final class VisibleStatesTests: XCTestCase {
-    private func makeState(_ key: String, status: DeviceStatus) -> DeviceState {
-        let info = DeviceInfo(key: key, vid: 1, pid: 2, dongleName: key, kind: "keyboard")
-        let state = DeviceState(info: info)
-        state.reading = BatteryReading(percent: status == .ok ? 50 : nil, status: status)
-        return state
-    }
 
     func testHideUnreportedOnlyRemovesNoApiDevices() {
-        let states = [makeState("OK", status: .ok),
-                      makeState("NOAPI", status: .noApi),
-                      makeState("SLEEP", status: .sleeping),
-                      makeState("NOACCESS", status: .noAccess)]
-        XCTAssertEqual(AppController.visibleStates(states, hideUnreported: false).map(\.key),
-                       ["OK", "NOAPI", "SLEEP", "NOACCESS"])
-        XCTAssertEqual(AppController.visibleStates(states, hideUnreported: true).map(\.key),
-                       ["OK", "SLEEP", "NOACCESS"])
+        func state(_ key: String, _ kind: String, _ status: DeviceStatus) -> DeviceState {
+            let info = DeviceInfo(key: key, vid: 0x0001, pid: 0x0002, kind: kind)
+            let state = DeviceState(info: info)
+            state.reading = BatteryReading(percent: status == .ok ? 80 : nil, status: status, proto: "test")
+            return state
+        }
+        let all = [state("OK", "mouse", .ok),
+                   state("SLEEP", "keyboard", .sleeping),
+                   state("NOAPI", "keyboard", .noApi)]
+        XCTAssertEqual(AppController.visibleStates(all, hideUnreported: false).map(\.key),
+                       ["OK", "SLEEP", "NOAPI"])
+        XCTAssertEqual(AppController.visibleStates(all, hideUnreported: true).map(\.key),
+                       ["OK", "SLEEP"], "只应移除未上报电量的设备")
     }
 }

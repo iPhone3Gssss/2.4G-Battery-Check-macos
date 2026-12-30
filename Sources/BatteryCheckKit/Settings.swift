@@ -56,15 +56,15 @@ public final class Settings {
         set { defaults.set(newValue, forKey: "low_battery_threshold") }
     }
 
-    /// 是否在界面中隐藏「设备未上报电量」（noApi）的设备。
-    public var hideUnreported: Bool {
-        get { defaults.bool(forKey: "hide_unreported") }
-        set { defaults.set(newValue, forKey: "hide_unreported") }
-    }
-
     public var customNames: [String: String] {
         get { defaults.dictionary(forKey: "custom_names") as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: "custom_names") }
+    }
+
+    /// 隐藏「设备未上报电量」（.noApi）的设备：不显示在面板、悬停提示与统计里。
+    public var hideUnreported: Bool {
+        get { defaults.bool(forKey: "hide_unreported") }
+        set { defaults.set(newValue, forKey: "hide_unreported") }
     }
 
     /// 空串表示恢复默认名称（从表里删掉这一项）。
