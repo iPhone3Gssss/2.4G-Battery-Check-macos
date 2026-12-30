@@ -1,3 +1,4 @@
+# 发布工作流：push 修改本文件或手动 workflow_dispatch 触发；在 macOS runner 上测试、构建通用 .app 并重建 Release
 name: Publish release
 
 on:
